@@ -759,7 +759,7 @@ class RealtimeRegister extends RegistrarModule
         }
 
         // Only update the service if 'use_module' is true
-        if ($vars['use_module'] == 'true') {
+        if (($vars['use_module'] ?? 'false') == 'true') {
             // Set ID Protection, if the configurable option has been changed
             $params = [];
             $id_protection = $this->featureServiceEnabled('id_protection', $service);
@@ -772,7 +772,7 @@ class RealtimeRegister extends RegistrarModule
             // Only update the domain if there is something to change
             if (!empty($params)) {
                 $this->log($row->meta->customer . '|update', serialize($params), 'input', true);
-                $domain = $api->updateDomain($vars['domain'], $params);
+                $domain = $api->updateDomain($vars['domain'] ?? $service_fields->domain, $params);
                 $response = $domain->response();
                 $this->log($row->meta->customer . '|update', serialize($response), 'output', empty($domain->errors()));
 
@@ -791,10 +791,10 @@ class RealtimeRegister extends RegistrarModule
         $return = [];
         $fields = ['domain'];
         foreach ($fields as $field) {
-            if (isset($vars[$field]) || isset($service_fields[$field])) {
+            if (isset($vars[$field]) || isset($service_fields->{$field})) {
                 $return[] = [
                     'key' => $field,
-                    'value' => $vars[$field] ?? $service_fields[$field],
+                    'value' => $vars[$field] ?? $service_fields->{$field},
                     'encrypted' => (in_array($field, $encrypted_fields) ? 1 : 0)
                 ];
             }
