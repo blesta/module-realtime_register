@@ -2384,6 +2384,7 @@ class RealtimeRegister extends RegistrarModule
                 $this->log($row->meta->customer . '|pricelist', serialize($price_list), 'output', empty($response->errors()));
 
                 // Build pricing array
+                $company_id = Configure::get('Blesta.company_id');
                 foreach ($price_list->prices ?? [] as $product) {
                     // Skip product if it is not a domain
                     if (!str_contains($product->product, 'domain')) {
@@ -2411,16 +2412,25 @@ class RealtimeRegister extends RegistrarModule
                     // Format TLD price
                     $price = (float) number_format($product->price / 100, 2, '.', '');
 
+                    // Find the company currency matching the product currency, codes are case-insensitive
+                    $product_currency = null;
+                    foreach ($currencies as $currency) {
+                        if (strcasecmp($currency->code, $product->currency ?? '') === 0) {
+                            $product_currency = $currency;
+                            break;
+                        }
+                    }
+
                     // Set TLD pricing
                     for ($i = 1; $i <= 10; $i++) {
                         $tlds[$tld][$product->currency][$i][$pricing_map[$product->action]] = $price * $i;
 
                         foreach ($currencies as $currency) {
-                            $tlds[$tld][$currency->code][$i][$pricing_map[$product->action]] = $this->Currencies->convert(
+                            $tlds[$tld][$currency->code][$i][$pricing_map[$product->action]] = $this->convertPrice(
                                 $price * $i,
-                                $product->currency,
-                                $currency->code,
-                                Configure::get('Blesta.company_id')
+                                $product_currency,
+                                $currency,
+                                $company_id
                             );
                         }
                     }
@@ -2467,6 +2477,30 @@ class RealtimeRegister extends RegistrarModule
         }
 
         return $tlds;
+    }
+
+    /**
+     * Converts a price between two company currencies, without querying the database for each conversion
+     *
+     * @param float $amount The amount to convert
+     * @param stdClass|null $from The company currency representing $amount, null if it is not a company currency
+     * @param stdClass $to The company currency to convert to
+     * @param int $company_id The ID of the company
+     * @return string|float The converted amount, or the given $amount if there is no currency to convert from
+     * @see Currencies::convert()
+     */
+    private function convertPrice($amount, $from, $to, $company_id)
+    {
+        if (!$from) {
+            return $amount;
+        }
+
+        $from_amount = $this->Currencies->toDecimal($amount, $from->code, $company_id, 4);
+        $to_amount = ($to->exchange_rate == 0 || $from->exchange_rate == 0)
+            ? 0
+            : ($from_amount * ($to->exchange_rate / $from->exchange_rate));
+
+        return $this->Currencies->toDecimal($to_amount, $to->code, $company_id, 4);
     }
 
     /**
